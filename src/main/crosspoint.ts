@@ -34,6 +34,21 @@ export const isAddress = (host: string) => ADDRESS.test(host) && host.length <= 
 
 type Found = { host: string; name: string; seen: number; model?: string };
 
+/**
+ * Whether the system kept Shelfed off the local network when it last looked.
+ * A Mac does that until it's allowed in Privacy & Security, Local Network,
+ * and says only "no route to host".
+ */
+let blocked = false;
+const BLOCKED = /^(EHOSTUNREACH|ENETUNREACH|EPERM|EACCES)$/;
+const codeOf = (error: unknown) => {
+  const e = error as { code?: string; cause?: { code?: string } } | null;
+  return e?.code ?? e?.cause?.code ?? "";
+};
+
+/** Whether looking last time was stopped by the system rather than finding nothing. */
+export const networkBlocked = () => blocked;
+
 /** Readers that answered, by host. */
 const found = new Map<string, Found>();
 let lastAsked = 0;
@@ -82,7 +97,10 @@ function hello(wait = 1200): Promise<Array<{ host: string; name: string }>> {
       } catch {
         return finish();
       }
-      for (const address of broadcasts()) socket.send("hello", DISCOVERY_PORT, address, () => undefined);
+      for (const address of broadcasts())
+        socket.send("hello", DISCOVERY_PORT, address, (error) => {
+          if (error && BLOCKED.test(codeOf(error))) blocked = true;
+        });
       setTimeout(finish, wait);
     });
   });
@@ -97,7 +115,8 @@ async function status(host: string, timeout = 2500): Promise<Status | null> {
     if (!res.ok) return null;
     const body = (await res.json()) as Status;
     return body && body.firmwareFamily === "crosspoint" ? body : null;
-  } catch {
+  } catch (error) {
+    if (BLOCKED.test(codeOf(error))) blocked = true;
     return null;
   }
 }
@@ -113,6 +132,7 @@ export async function lookForReaders(address?: string) {
   const now = Date.now();
   if (now - lastAsked < ASK_EVERY) return;
   lastAsked = now;
+  blocked = false;
   const tries: Array<Promise<void>> = [];
   const keep = async (host: string, name: string) => {
     const known = found.get(host);
@@ -149,6 +169,7 @@ export function wifiReaders(): KindleDevice[] {
 
 /** Stops listing readers, when looking is turned off. */
 export function forgetReaders() {
+  blocked = false;
   found.clear();
   lastAsked = 0;
 }

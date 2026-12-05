@@ -1,6 +1,13 @@
 Shelfed is a quiet home for your books, on Mac and Windows. Free and open source.
 
-## New in 0.4.0
+## New in 0.4.1
+
+- **CrossPoint readers found on a Mac.** macOS now asks whether Shelfed may use your local network, the first time it looks. Allow it, and your reader shows up. If none is found, Settings says where to look and opens the Local Network page.
+- **Hardcover's progress comes back.** How far you are in a book, read on a reader that syncs to Hardcover, now shows in Shelfed too. A book matched for the first time takes whichever side is further on, so Hardcover never gets page 0 over a book you're halfway through.
+- **No more scrambled EPUBs of locked books.** Shelfed 0.2.0 made EPUBs from Kindle books with DRM before it checked, and their words are scrambled. Shelfed now finds them, never sends or opens them, and offers to take them out.
+- **The right cover.** A book that doesn't mark its cover gets the one its own cover page shows, not an ad for the next book at the back.
+
+## In 0.4.0
 
 - **Newer Kindles by cable.** The 2024 Paperwhite, the Colorsoft and the 2024 Kindle connect the way phones do, not as a drive. Shelfed now talks to them itself, with nothing else to install: drag a book onto one to copy it, see what's on it, bring its books over, and take the finished ones off. Tried on a real Paperwhite on a Mac; on Windows it's new, so please open an issue if yours doesn't connect.
 - **Look up a word while reading.** Select a word and choose Look up: what it means, from Wiktionary, and for a name or a place, what Wikipedia says, in the book's language. Only the word goes online, and only when you ask.
@@ -33,9 +40,9 @@ Shelfed is a quiet home for your books, on Mac and Windows. Free and open source
 
 | | |
 | --- | --- |
-| Mac with Apple silicon (M1 and later) | `Shelfed-0.4.0-mac-arm64.dmg` |
-| Mac with Intel | `Shelfed-0.4.0-mac-x64.dmg` |
-| Windows, ARM PCs too | `Shelfed-0.4.0-win-x64.exe` |
+| Mac with Apple silicon (M1 and later) | `Shelfed-0.4.1-mac-arm64.dmg` |
+| Mac with Intel | `Shelfed-0.4.1-mac-x64.dmg` |
+| Windows, ARM PCs too | `Shelfed-0.4.1-win-x64.exe` |
 
 ## Opening it the first time
 

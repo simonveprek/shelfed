@@ -13,6 +13,17 @@ export type Release = {
 
 export const RELEASES_MADE: Release[] = [
   {
+    version: "0.4.1",
+    date: "2026-12-05",
+    summary: "Fixes for four things people found in 0.4.0.",
+    changes: [
+      "A Mac now asks whether Shelfed may use the local network, so CrossPoint readers are found. When none is, Settings says where to look.",
+      "Hardcover's progress comes back to Shelfed too, as from a reader that syncs there, and a book matched for the first time takes whichever side is further on.",
+      "A locked Kindle book is never sent as an EPUB Shelfed 0.2.0 made from it, whose words are scrambled. Shelfed finds those files and offers to take them out.",
+      "A book whose cover isn't marked gets the cover its own cover page shows, not an ad for another book at the back.",
+    ],
+  },
+  {
     version: "0.4.0",
     date: "2026-11-28",
     summary: "Newer Kindles by cable, Kobo, PocketBook and CrossPoint readers, Hardcover kept in step, and words looked up.",

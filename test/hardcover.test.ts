@@ -178,6 +178,55 @@ describe("keeping in step", () => {
     expect(hc.library[0].read?.progress_pages).toBe(200);
   });
 
+  it("brings back how far in a book is when it moved on Hardcover, as from a reader that syncs there (#8)", async () => {
+    const { ask } = await signedIn();
+    hc.library.push(entry(1, "Jurassic Park", "Michael Crichton", 2, { edition: { pages: 400 }, read: { id: 88, progress_pages: 0 } }));
+    const lib = shelf([book("jp", "Jurassic Park", "Michael Crichton", { status: "reading" })]);
+    await syncHardcover(ask, lib, 42, new Set());
+    // Read on, somewhere else, to 78%.
+    hc.library[0].read!.progress_pages = 312;
+    const outcome = await syncHardcover(ask, lib, 42, new Set());
+    expect(lib.get("jp").progress).toBeCloseTo(0.78, 2);
+    expect(outcome.pulled).toBe(1);
+    // And it isn't sent back.
+    expect(hc.asked.filter((a) => a.name === "Progress")).toEqual([]);
+    // Read on here after that: it goes there.
+    lib.update("jp", { progress: 0.9 });
+    await syncHardcover(ask, lib, 42, new Set());
+    expect(hc.library[0].read?.progress_pages).toBe(360);
+  });
+
+  it("matched for the first time, takes how far in from whichever side is further on, never sending page 0 over it (#8)", async () => {
+    const { ask } = await signedIn();
+    hc.library.push(
+      entry(1, "Jurassic Park", "Michael Crichton", 2, { edition: { pages: 400 }, read: { id: 88, progress_pages: 312 } }),
+      entry(2, "Congo", "Michael Crichton", 2, { edition: { pages: 300 }, read: { id: 89, progress_pages: 30 } }),
+    );
+    const lib = shelf([
+      book("jp", "Jurassic Park", "Michael Crichton", { status: "reading", progress: 0 }),
+      book("congo", "Congo", "Michael Crichton", { status: "reading", progress: 0.5 }),
+    ]);
+    await syncHardcover(ask, lib, 42, new Set());
+    expect(lib.get("jp").progress).toBeCloseTo(0.78, 2);
+    expect(hc.library[0].read?.progress_pages).toBe(312);
+    expect(hc.library[1].read?.progress_pages).toBe(150);
+    expect(lib.get("congo").progress).toBe(0.5);
+  });
+
+  it("carries on from a link made by 0.4.0, which kept no pages, by taking Hardcover's", async () => {
+    const { ask } = await signedIn();
+    hc.library.push(entry(1, "Jurassic Park", "Michael Crichton", 2, { edition: { pages: 400 }, read: { id: 88, progress_pages: 312 } }));
+    const lib = shelf([
+      book("jp", "Jurassic Park", "Michael Crichton", {
+        status: "reading",
+        progress: 0,
+        hardcover: { id: 1, book: 101, status: 2, rating: null, local: { status: "reading", rating: 0 }, pages: 400, progress: 0 },
+      }),
+    ]);
+    await syncHardcover(ask, lib, 42, new Set());
+    expect(lib.get("jp").progress).toBeCloseTo(0.78, 2);
+  });
+
   it("adds books marked here since connecting, found by ISBN or by title, and says which it couldn't find", async () => {
     const { ask } = await signedIn();
     hc.catalogue.push(

@@ -53,6 +53,10 @@ mac:
   gatekeeperAssess: false
   entitlements: build/entitlements.mac.plist
   entitlementsInherit: build/entitlements.mac.plist
+  # A Mac asks before an app looks on the local network, but only an app that says why. Without
+  # this, Shelfed is never asked about and never allowed, so CrossPoint readers stay hidden.
+  extendInfo:
+    NSLocalNetworkUsageDescription: Shelfed looks for CrossPoint e-readers on your network and sends books to them, only while you have that turned on in Settings.
 # The window that opens with the DMG: Shelfed and Applications on an oak shelf.
 # The picture is build/background.png, with @2x for Retina; its size is the window's.
 dmg:

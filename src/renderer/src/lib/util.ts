@@ -144,13 +144,13 @@ export const TEXTUAL = ["txt", "md", "html", "xhtml", "docx"];
 
 /** The file to open: the one the reader was last in, or the one that reads best. */
 export function readingFormat(book: Book) {
-  return book.readFormat && book.formats.some((f) => f.ext === book.readFormat) ? book.readFormat : bestFormat(book);
+  return book.readFormat && book.formats.some((f) => f.ext === book.readFormat) && !book.scrambled?.includes(book.readFormat) ? book.readFormat : bestFormat(book);
 }
 
 /** Which of a book's files reads best. */
 export function bestFormat(book: Book) {
   for (const ext of ["epub", "azw3", "mobi", "azw", "fb2", "fbz", "cbz", "pdf", "docx", "md", "html", "txt"])
-    if (book.formats.some((f) => f.ext === ext)) return ext;
+    if (book.formats.some((f) => f.ext === ext) && !book.scrambled?.includes(ext)) return ext;
   return book.formats[0]?.ext;
 }
 

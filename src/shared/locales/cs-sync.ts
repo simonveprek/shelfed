@@ -20,6 +20,25 @@ const words: Record<string, string> = {
     "Knihám, které čtečka nepřečte tak, jak jsou, se nejdřív vytvoří EPUB. Pak půjdou přes Wi-Fi do její složky Books.",
   "Sends the books as they are, over Wi-Fi, into its Books folder.": "Pošle knihy tak, jak jsou, přes Wi-Fi do její složky Books.",
 
+  "macOS is keeping Shelfed off your network": "macOS Shelfed nepouští do vaší sítě",
+  "Not found yet": "Zatím nenalezena",
+  "Turn Shelfed on in System Settings, Privacy & Security, Local Network, then open Shelfed again.":
+    "Zapněte Shelfed v Nastavení systému, v části Soukromí a zabezpečení, Místní síť, a pak Shelfed otevřete znovu.",
+  "Check its File Transfer screen is open and it's on the same Wi-Fi. On a Mac, Shelfed also has to be on in System Settings, Privacy & Security, Local Network.":
+    "Zkontrolujte, že má otevřenou obrazovku File Transfer a je na stejné Wi-Fi. Na Macu musí být Shelfed zapnutý i v Nastavení systému, v části Soukromí a zabezpečení, Místní síť.",
+  "Check its File Transfer screen is open and it's on the same Wi-Fi as this computer.": "Zkontrolujte, že má otevřenou obrazovku File Transfer a je na stejné Wi-Fi jako tento počítač.",
+  "Open Local Network settings": "Otevřít nastavení Místní sítě",
+
+  // Files made from locked Kindle books by Shelfed 0.2.0.
+  "This {format} was made from the locked Kindle file before Shelfed checked for DRM, so its words are scrambled. Remove it from the book; the book stays.":
+    "Tento {format} vznikl ze zamčeného souboru pro Kindle dřív, než Shelfed začal DRM kontrolovat, takže je v něm text rozházený. Odeberte ho z knihy; kniha zůstane.",
+  "{n} file made from a locked Kindle book is scrambled|{n} files made from locked Kindle books are scrambled":
+    "{n} soubor vytvořený ze zamčené knihy pro Kindle má rozházený text|{n} soubory vytvořené ze zamčených knih pro Kindle mají rozházený text|{n} souborů vytvořených ze zamčených knih pro Kindle má rozházený text",
+  "Shelfed 0.2.0 made them before it checked for DRM. They won't be sent or opened; taking them out leaves the books.":
+    "Vytvořil je Shelfed 0.2.0, než začal DRM kontrolovat. Nebudou se posílat ani otevírat; když je odeberete, knihy zůstanou.",
+  "Take them out": "Odebrat je",
+  "Took out {n} scrambled file|Took out {n} scrambled files": "Odebrán {n} rozházený soubor|Odebrány {n} rozházené soubory|Odebráno {n} rozházených souborů",
+
   // Hardcover. Its name stays as it is.
   "Keep what you're reading, what you've finished and your ratings the same here and on Hardcover, both ways. It stays off until you connect, and only ever talks to your own account.":
     "Ať je to, co čtete, co máte dočtené, i vaše hodnocení stejné tady i na Hardcoveru, oběma směry. Dokud se nepřipojíte, je to vypnuté, a mluví to jen s vaším vlastním účtem.",

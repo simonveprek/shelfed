@@ -429,29 +429,51 @@ export async function syncHardcover(ask: Ask, library: Library, userId: number, 
       outcome.pushed++;
     }
 
-    // How far in: pages read of the edition, while it's being read.
+    // How far in: pages read of the edition, while it's being read. Whichever side moved since
+    // last time wins, Shelfed's when both did; matched for the first time, whichever is further on.
     const pages = remote.edition?.pages ?? remote.book?.pages ?? before?.pages ?? undefined;
     const read = remote.user_book_reads?.[0];
+    const theirPages = read?.progress_pages ?? null;
+    let progress = book.progress;
     let sentProgress = before?.progress;
-    if (status === "reading" && read && pages && book.progress !== undefined && Math.abs((book.progress ?? 0) - (before?.progress ?? -1)) >= 0.01) {
-      const at = Math.max(0, Math.min(pages - 1, Math.round(book.progress * pages)));
-      if (at !== read.progress_pages) {
-        const { update_user_book_read } = await ask<{ update_user_book_read: { error?: string | null } }>(PROGRESS, { id: read.id, read: { progress_pages: at } });
-        if (update_user_book_read?.error) throw new HardcoverError(update_user_book_read.error);
+    let seenPages = before?.read;
+    if (status === "reading" && read && pages) {
+      const ours = book.progress ?? 0;
+      const theirs = theirPages === null ? null : Math.min(1, theirPages / pages);
+      const first = !before || (before.progress === undefined && before.read === undefined);
+      const movedHere = !first && Math.abs(ours - (before?.progress ?? 0)) >= 0.01;
+      const movedThere = !first && theirPages !== (before?.read ?? null);
+      const send = first ? ours > (theirs ?? 0) + 0.005 : movedHere;
+      const take = !send && theirs !== null && (first ? theirs > ours + 0.005 : movedThere);
+      if (send) {
+        const at = Math.max(0, Math.min(pages - 1, Math.round(ours * pages)));
+        if (at !== theirPages) {
+          const { update_user_book_read } = await ask<{ update_user_book_read: { error?: string | null } }>(PROGRESS, { id: read.id, read: { progress_pages: at } });
+          if (update_user_book_read?.error) throw new HardcoverError(update_user_book_read.error);
+        }
+        sentProgress = ours;
+        seenPages = at;
+      } else if (take) {
+        progress = theirs!;
+        sentProgress = progress;
+        seenPages = theirPages ?? undefined;
+      } else {
+        sentProgress = book.progress;
+        seenPages = theirPages ?? undefined;
       }
-      sentProgress = book.progress;
     }
 
-    const changedLocally = status !== book.status || stars !== book.rating;
+    const changedLocally = status !== book.status || stars !== book.rating || progress !== book.progress;
     if (changedLocally) outcome.pulled++;
     const remoteStatus = push.status_id ?? remote.status_id;
     const remoteStars = "rating" in push ? (push.rating ?? null) : (remote.rating ?? null);
-    const link = { id: remote.id, book: remote.book_id, status: remoteStatus, rating: remoteStars, local: { status, rating: stars }, pages: pages ?? undefined, progress: sentProgress };
+    const link = { id: remote.id, book: remote.book_id, status: remoteStatus, rating: remoteStars, local: { status, rating: stars }, pages: pages ?? undefined, progress: sentProgress, read: seenPages };
     // A book only changes here when something about it did, so nothing else about it moves.
     if (!changedLocally && JSON.stringify(link) === JSON.stringify(before)) continue;
     await library.update(book.id, {
       ...(status !== book.status ? { status, ...(status === "finished" && !book.finishedAt ? { finishedAt: Date.now() } : {}) } : {}),
       ...(stars !== book.rating ? { rating: stars } : {}),
+      ...(progress !== book.progress ? { progress } : {}),
       hardcover: link,
     });
   }

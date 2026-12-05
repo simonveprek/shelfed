@@ -428,6 +428,8 @@ export class Library {
     const { size } = await stat(path);
     book.formats = [...book.formats.filter((f) => f.ext !== ext), { ext, file, size }];
     book.modified = Date.now();
+    // A file added beside a locked one could have been made from it, so it's looked at again.
+    if (book.locked?.length) delete book.scrambled;
     this.save();
     return book;
   }
@@ -475,6 +477,7 @@ export class Library {
     // A file made or added in its place later isn't the locked one.
     if (book.locked?.includes(ext)) book.locked = book.locked.filter((e) => e !== ext);
     if (book.locked && !book.locked.length) delete book.locked;
+    if (book.scrambled?.includes(ext)) book.scrambled = book.scrambled.filter((e) => e !== ext);
     this.save();
     return book;
   }

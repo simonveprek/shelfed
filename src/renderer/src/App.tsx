@@ -2,7 +2,7 @@ import { Component, useEffect, type ReactNode } from "react";
 import { motion } from "framer-motion";
 import { useTheme } from "next-themes";
 import { Button, EASE, ThemeProvider, Toaster, toast } from "@/components/ui";
-import { importPaths } from "@/lib/actions";
+import { findOldScrambled, importPaths } from "@/lib/actions";
 import type { Book, Settings, UpdateState } from "../../shared/types";
 import { api, isMac, isWin, on } from "@/lib/api";
 import { runCommand } from "@/lib/commands";
@@ -194,6 +194,8 @@ export function App() {
       .then((state) => {
         hydrate(state);
         api.ready();
+        // Once the library is up: files Shelfed 0.2.0 made from locked books, to offer taking out.
+        setTimeout(() => findOldScrambled().catch(() => undefined), 4000);
       })
       .catch((error) => toast.error(String(error.message)));
     const offs = [

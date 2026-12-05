@@ -124,6 +124,8 @@ export type Book = {
   kindleNames?: string[];
   /** Its formats whose files are locked with DRM to the Kindle they were bought for, which Shelfed can't open. */
   locked?: string[];
+  /** Its formats made from a locked file before Shelfed checked for DRM, whose words are scrambled. Unset until looked at. */
+  scrambled?: string[];
   /** When someone last changed its title, authors or series by hand; an import then leaves them be. */
   edited?: number;
   opened?: number;
@@ -161,8 +163,9 @@ export type HardcoverLink = {
   local: { status: ReadStatus; rating: number };
   /** The pages of the edition there, to tell it how far in you are. */
   pages?: number;
-  /** How far in Shelfed last told it. */
+  /** How far in each side was last time: a fraction of the book here, pages read there. */
   progress?: number;
+  read?: number;
 };
 
 export type Collection = {

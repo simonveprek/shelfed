@@ -23,6 +23,7 @@ import { findCalibre } from "./calibre";
 import { watchDownloads } from "./downloads";
 import { getSettings, setSettings, setSmtpPassword } from "./settings";
 import { checkForUpdates, installUpdate, updateState, watchUpdates } from "./updates";
+import { networkBlocked } from "./crosspoint";
 import { bookChanged, cancelConnecting, connectHardcover, disconnectHardcover, hardcoverState, said, syncNow, watchHardcover } from "./hardcover-app";
 
 const here = fileURLToPath(new URL(".", import.meta.url));
@@ -406,6 +407,13 @@ const api = {
   },
 
   setPassword: (password: string) => setSmtpPassword(password),
+
+  /** How looking for e-readers on Wi-Fi is going: whether the system is keeping Shelfed off the network. */
+  wifiReaders: () => ({ blocked: networkBlocked() }),
+  /** The Mac's own page for which apps may use the local network. */
+  openLocalNetwork() {
+    if (isMac) shell.openExternal("x-apple.systempreferences:com.apple.preference.security?Privacy_LocalNetwork");
+  },
 
   hardcover: () => hardcoverState(),
   // Tests stand in for Hardcover, and follow its page themselves rather than open a browser on someone's screen.

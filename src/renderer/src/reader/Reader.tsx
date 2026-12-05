@@ -11,7 +11,7 @@ import {
 import { Point } from "@/components/fragms/points";
 import { api, isMac, isWin } from "@/lib/api";
 import { openReader } from "@/lib/actions";
-import { extractContent, LockedBook, refuseLocked } from "@/lib/books";
+import { extractContent, LockedBook, refuseLocked, ScrambledFormat } from "@/lib/books";
 import { defang } from "@/lib/defang";
 import { buildEpub } from "@/lib/epub";
 import type { PdfDoc } from "@/lib/pdf";
@@ -512,6 +512,7 @@ function BookReader({ book, ext }: { book: Book; ext: string }) {
         await import("foliate-js/view.js");
         const { Overlayer } = await import("foliate-js/overlayer.js");
         let file: File;
+        if (book.scrambled?.includes(ext)) throw new ScrambledFormat(ext);
         if (FOLIATE.includes(ext)) {
           file = await fetchFile(book, ext);
           await refuseLocked(file);
@@ -604,7 +605,7 @@ function BookReader({ book, ext }: { book: Book; ext: string }) {
         setLoading(false);
       } catch (err) {
         if (!alive) return;
-        if (err instanceof LockedBook) setError(err.message);
+        if (err instanceof LockedBook || err instanceof ScrambledFormat) setError(err.message);
         else setError(t("This {format} could not be opened. {error}", { format: ext.toUpperCase(), error: (err as Error).message ?? "" }).trim());
       }
     })();

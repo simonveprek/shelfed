@@ -542,6 +542,18 @@ function WifiReaders() {
   const found = useKindlePort()?.drives.find((d) => d.kind === "crosspoint");
   const [address, setAddress] = useState(wanted?.address ?? "");
   const set = (patch: Partial<NonNullable<typeof wanted>>) => setSetting({ wifiReaders: { look: false, ...useStore.getState().settings.wifiReaders, ...patch } });
+  // Nothing found after a while, or the system keeping Shelfed off the network: then it says where to look.
+  const [trouble, setTrouble] = useState<"waited" | "blocked" | null>(null);
+  useEffect(() => {
+    setTrouble(null);
+    if (!wanted?.look || found) return;
+    const start = Date.now();
+    const timer = setInterval(async () => {
+      const { blocked } = await api.wifiReaders();
+      setTrouble(blocked ? "blocked" : Date.now() - start > 12_000 ? "waited" : null);
+    }, 3000);
+    return () => clearInterval(timer);
+  }, [wanted?.look, Boolean(found)]);
   return (
     <Group label={t("E-readers on Wi-Fi")}>
       <div className="px-4 py-1">
@@ -565,6 +577,20 @@ function WifiReaders() {
             onBlur={() => set({ address: address.trim() || undefined })}
             aria-label={t("Its address")}
           />
+        </Row>
+      )}
+      {wanted?.look && !found && trouble && (
+        <Row
+          label={trouble === "blocked" && isMac ? t("macOS is keeping Shelfed off your network") : t("Not found yet")}
+          hint={
+            trouble === "blocked" && isMac
+              ? t("Turn Shelfed on in System Settings, Privacy & Security, Local Network, then open Shelfed again.")
+              : isMac
+                ? t("Check its File Transfer screen is open and it's on the same Wi-Fi. On a Mac, Shelfed also has to be on in System Settings, Privacy & Security, Local Network.")
+                : t("Check its File Transfer screen is open and it's on the same Wi-Fi as this computer.")
+          }
+        >
+          {isMac && <Button size="sm" variant="outline" onClick={() => api.openLocalNetwork()}>{t("Open Local Network settings")}</Button>}
         </Row>
       )}
     </Group>

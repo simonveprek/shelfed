@@ -1,9 +1,10 @@
 import type { Book } from "../../../shared/types";
 import { api } from "./api";
 import { type Chapter, type Content, extOf, sniff } from "./epub";
-import { FOLIATE, fetchFile, plainText } from "./util";
+import { FOLIATE, TEXTUAL, fetchFile, plainText } from "./util";
 import { t } from "../../../shared/i18n";
-import { isLockedFile, MOBI } from "../../../shared/locked";
+import { isLockedFile, looksScrambled, MOBI } from "../../../shared/locked";
+import { guideCover, type OpenEpub } from "./epub-cover";
 
 // pdf.js is large, so it loads the first time a PDF needs it.
 const pdf = () => import("./pdf");
@@ -44,6 +45,35 @@ export async function lockedFormats(book: Book): Promise<string[]> {
     if (file && (await isLockedBook(file))) locked.push(format.ext);
   }
   return locked;
+}
+
+/** A format made from a locked file before Shelfed checked, so its words are scrambled. */
+export class ScrambledFormat extends Error {
+  constructor(ext: string) {
+    super(t("This {format} was made from the locked Kindle file before Shelfed checked for DRM, so its words are scrambled. Remove it from the book; the book stays.", { format: ext.toUpperCase() }));
+    this.name = "ScrambledFormat";
+  }
+}
+
+/**
+ * The formats of a book that were made from its locked file, by Shelfed 0.2.0
+ * before it checked, and hold scrambled words. Only a book with a locked
+ * format can have one, so only those are read.
+ */
+export async function scrambledFormats(book: Book): Promise<string[]> {
+  if (!book.locked?.length) return [];
+  const out: string[] = [];
+  for (const format of book.formats) {
+    if (book.locked.includes(format.ext) || !(FOLIATE.includes(format.ext) || TEXTUAL.includes(format.ext))) continue;
+    try {
+      const content = await extractContent(book, format.ext);
+      const text = content.chapters.map((c) => c.xhtml.replace(/<[^>]*>/g, " ").replace(/&[#a-z0-9]+;/gi, " ")).join(" ");
+      if (looksScrambled(text)) out.push(format.ext);
+    } catch {
+      // One that can't be read isn't sent anywhere either.
+    }
+  }
+  return out;
 }
 
 /** Goes no further with a file locked with DRM. */
@@ -100,7 +130,8 @@ export async function parseBook(book: Book): Promise<{ patch: Partial<Book>; cov
   if (FOLIATE.includes(ext)) {
     const fb = await openFoliate(file);
     const patch = readMetadata(fb.metadata);
-    const cover = (await fb.getCover?.().catch(() => null)) ?? null;
+    // The guide's cover page first, when nothing is marked: a picture named "cover" can be an ad at the back.
+    const cover = (ext === "epub" ? await guideCover(fb as OpenEpub).catch(() => null) : null) ?? (await fb.getCover?.().catch(() => null)) ?? null;
     fb.destroy?.();
     return { patch, cover };
   }

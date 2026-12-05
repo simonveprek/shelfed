@@ -5,7 +5,7 @@ import { api, isMac, on } from "./api";
 import { onYourDevice, readerAt, relistKindle } from "./kindle";
 import { readerFile, type Reader } from "../../../shared/ereaders";
 import { notInLibrary } from "./onkindle";
-import { extractContent, LockedBook, lockedFormats, parseBook, saveCover } from "./books";
+import { extractContent, LockedBook, lockedFormats, parseBook, saveCover, ScrambledFormat, scrambledFormats } from "./books";
 import { readCalibreOpf } from "./calibre";
 import { findCopies, inherit } from "../../../shared/copies";
 import { seriesFix } from "../../../shared/series";
@@ -137,7 +137,9 @@ export async function importPaths(paths: string[], open = false, from?: string):
         // A Kindle book bought from Amazon still comes in, but is known not to open.
         const locked = await lockedFormats(current);
         if (locked.length) {
-          if (locked.join() !== (current.locked ?? []).join()) current = await api.update(current.id, { locked });
+          if (locked.join() !== (current.locked ?? []).join()) current = await api.update(current.id, { locked, scrambled: undefined });
+          // An EPUB brought in beside it may have been made from it by Shelfed 0.2.0.
+          current = await lookForScrambled(current);
           lockedBooks.add(current.id);
         }
         upsert(current);
@@ -301,16 +303,19 @@ const LABELS: Record<string, [string, string]> = {
 
 export const canRead = (ext: string) => FOLIATE.includes(ext) || TEXTUAL.includes(ext) || ext === "pdf";
 
+/** Whether a book's file in this format holds its words: not locked with DRM, nor made from a locked file. */
+export const usable = (book: Book, ext: string) => !book.locked?.includes(ext) && !book.scrambled?.includes(ext);
+
 /** The file a conversion should start from. */
 export function sourceFor(book: Book, to: string) {
-  return SOURCE_ORDER.find((ext) => ext !== to && !book.locked?.includes(ext) && book.formats.some((f) => f.ext === ext)) ?? book.formats[0]?.ext;
+  return SOURCE_ORDER.find((ext) => ext !== to && usable(book, ext) && book.formats.some((f) => f.ext === ext)) ?? book.formats[0]?.ext;
 }
 
 /** Every format Shelfed can make, and whether it can make it from this book. Labels are translated here, when asked for, not when the file loads. */
 export function targetsFor(book: Book): Target[] {
   return TARGETS.map((ext) => {
     const from = sourceFor(book, ext);
-    return { ext, label: t(LABELS[ext][0]), note: t(LABELS[ext][1]), possible: Boolean(from && canRead(from) && !book.locked?.includes(from)) };
+    return { ext, label: t(LABELS[ext][0]), note: t(LABELS[ext][1]), possible: Boolean(from && canRead(from) && usable(book, from)) };
   });
 }
 
@@ -319,6 +324,7 @@ export async function convert(id: string, to: string, outer?: JobHandle): Promis
   let book = bookById(id)!;
   const from = sourceFor(book, to);
   if (book.locked?.includes(from)) throw new LockedBook();
+  if (book.scrambled?.includes(from)) throw book.locked?.length ? new LockedBook() : new ScrambledFormat(from);
   if (!targetsFor(book).find((t) => t.ext === to)?.possible) throw new Error(t("Shelfed can't read this book's files to make {format} from them.", { format: to.toUpperCase() }));
   const job = outer ?? startJob(t("{title} to {format}", { title: book.title, format: to.toUpperCase() }));
   set({ mood: "thinking" });
@@ -326,7 +332,7 @@ export async function convert(id: string, to: string, outer?: JobHandle): Promis
     let saved: Book;
     if (to === "azw3") {
       // A Kindle file is made from the EPUB, so that comes first.
-      if (!book.formats.some((f) => f.ext === "epub")) book = await convert(id, "epub", job);
+      if (!book.formats.some((f) => f.ext === "epub" && usable(book, "epub"))) book = await convert(id, "epub", job);
       job.update({ detail: t("Making the Kindle file"), progress: 0.9 });
       saved = await api.makeAzw3(id);
     } else {
@@ -385,23 +391,26 @@ export async function convertMany(ids: string[], to: string) {
 /** Which file goes to Kindle by email, and whether it has to be made first. */
 export function emailPlan(book: Book): { ext: string; convert: boolean } {
   const pref = get().settings.kindle.format;
-  const has = (ext: string) => book.formats.some((f) => f.ext === ext);
+  // Never a file locked with DRM, nor one made from it: Amazon refuses the one, and the other is scrambled.
+  const formats = book.formats.filter((f) => usable(book, f.ext));
+  const has = (ext: string) => formats.some((f) => f.ext === ext);
   if (pref === "pdf") return { ext: "pdf", convert: !has("pdf") };
   if (pref === "original") {
-    const own = book.formats.find((f) => KINDLE_EMAIL.includes(f.ext));
+    const own = formats.find((f) => KINDLE_EMAIL.includes(f.ext));
     if (own) return { ext: own.ext, convert: false };
   }
   if (has("epub")) return { ext: "epub", convert: false };
-  const own = book.formats.find((f) => KINDLE_EMAIL.includes(f.ext) && !["txt", "html", "pdf"].includes(f.ext));
+  const own = formats.find((f) => KINDLE_EMAIL.includes(f.ext) && !["txt", "html", "pdf"].includes(f.ext));
   if (own) return { ext: own.ext, convert: false };
   // A PDF with nothing better stays a PDF. Everything else becomes an EPUB.
-  if (has("pdf") && !book.formats.some((f) => FOLIATE.includes(f.ext))) return { ext: "pdf", convert: false };
+  if (has("pdf") && !formats.some((f) => FOLIATE.includes(f.ext))) return { ext: "pdf", convert: false };
   return { ext: "epub", convert: true };
 }
 
 /** Which file goes to Kindle by cable: its own Kindle file, or an AZW3 made for it. */
 export function usbPlan(book: Book): { ext: string; convert: boolean } | null {
-  const own = KINDLE_USB.map((ext) => book.formats.find((f) => f.ext === ext)).find(Boolean);
+  // A Kindle reads a book locked to it, so only files made from a locked one are left out.
+  const own = KINDLE_USB.map((ext) => book.formats.find((f) => f.ext === ext && !book.scrambled?.includes(ext))).find(Boolean);
   if (own && own.ext !== "pdf") return { ext: own.ext, convert: false };
   // A PDF with nothing better goes as it is, since its pages wouldn't reflow anyway.
   if (own && !book.formats.some((f) => FOLIATE.includes(f.ext) || TEXTUAL.includes(f.ext))) return { ext: own.ext, convert: false };
@@ -412,7 +421,52 @@ export function usbPlan(book: Book): { ext: string; convert: boolean } | null {
 
 /** Which file goes to a Kobo or PocketBook: one it reads as it is, or an EPUB made for it. */
 export const readerPlan = (book: Book, reader: Reader) =>
-  readerFile(book.formats.map((f) => f.ext), reader, Boolean(targetsFor(book).find((t) => t.ext === "epub")?.possible));
+  readerFile(
+    book.formats.filter((f) => usable(book, f.ext)).map((f) => f.ext),
+    reader,
+    Boolean(targetsFor(book).find((t) => t.ext === "epub")?.possible),
+  );
+
+/**
+ * A book with a file locked with DRM, looked at for files Shelfed 0.2.0 made
+ * from that one before it checked, whose words are scrambled. Once only.
+ */
+export async function lookForScrambled(book: Book): Promise<Book> {
+  if (!book.locked?.length || book.scrambled !== undefined) return book;
+  const scrambled = await scrambledFormats(book);
+  const updated = await api.update(book.id, { scrambled }).catch(() => ({ ...book, scrambled }));
+  upsert(updated);
+  return updated;
+}
+
+/**
+ * Once, after starting: files made from locked books by Shelfed 0.2.0 are
+ * found, and offered to be taken out, so they're never sent or read again.
+ */
+export async function findOldScrambled() {
+  const found: Book[] = [];
+  for (const book of get().books.filter((b) => b.locked?.length && b.scrambled === undefined)) {
+    const checked = await lookForScrambled(book).catch(() => book);
+    if (checked.scrambled?.length) found.push(checked);
+  }
+  if (!found.length) return;
+  const files = found.reduce((n, b) => n + (b.scrambled?.length ?? 0), 0);
+  toast(tn(files, "{n} file made from a locked Kindle book is scrambled", "{n} files made from locked Kindle books are scrambled"), {
+    description: t("Shelfed 0.2.0 made them before it checked for DRM. They won't be sent or opened; taking them out leaves the books."),
+    duration: 30_000,
+    action: {
+      label: t("Take them out"),
+      onClick: async () => {
+        for (const book of found) {
+          let current = book;
+          for (const ext of book.scrambled ?? []) current = await api.removeFormat(book.id, ext).catch(() => current);
+          upsert(current);
+        }
+        toast.success(tn(files, "Took out {n} scrambled file", "Took out {n} scrambled files"));
+      },
+    },
+  });
+}
 
 /** Tells the 3D Kindle what's happening, and lets it rest a moment after. */
 function kindleBusy(via: "cable" | "email", bookId: string) {
@@ -440,6 +494,7 @@ export async function sendByEmail(ids: string[]) {
     try {
       job.update({ progress: i / books.length, detail: book.title });
       kindle.progress(i / books.length);
+      book = await lookForScrambled(book);
       const plan = emailPlan(book);
       if (plan.convert) {
         const inner = { ...job, update: (p: { detail?: string }) => p.detail && job.update({ detail: p.detail }) } as JobHandle;
@@ -474,7 +529,9 @@ export async function sendByCable(ids: string[], device: string) {
     job.update({ progress: i / books.length, detail: book.title });
     kindle.progress(i / books.length);
     try {
+      book = await lookForScrambled(book);
       const plan = reader ? readerPlan(book, reader) : usbPlan(book);
+      if (!plan && book.locked?.length) throw new LockedBook();
       if (!plan) throw new Error(reader ? t("Shelfed can't read this book's files to make an EPUB from them") : t("Shelfed can't read this book's files to make a Kindle file from them"));
       if (plan.convert) {
         const inner = { ...job, update: (p: { detail?: string }) => p.detail && job.update({ detail: p.detail }) } as JobHandle;
